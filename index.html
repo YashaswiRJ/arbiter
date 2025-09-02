@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Dual-Core Memory Arbiter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: The SPA is designed as a guided learning path. It starts with a high-level introduction using an analogy, then presents the core components in an interactive diagram. This is followed by a detailed I/O port explorer for reference. The key element is the "Scenario Simulator," which allows users to trigger animations of the three main operational flows described in the report. This structure was chosen to deconstruct a complex topic into digestible parts, moving from static concepts to dynamic, visual examples. This is more effective for learning and retention than reading a static document because it makes the abstract logic of the arbiter tangible and observable. -->
+    <!-- Visualization & Content Choices: 
+        - Report Info: Arbiter Architectural Diagram -> Goal: Organize/Inform -> Viz/Presentation Method: Interactive Diagram built with HTML/CSS -> Interaction: Hovering over components reveals descriptions. Signal paths are animated (color changes) during simulations. Justification: Transforms a static ASCII diagram into an engaging, explorable interface. Method: HTML/CSS with JS for interactivity.
+        - Report Info: I/O Ports Summary -> Goal: Inform -> Viz/Presentation Method: Tabulated list -> Interaction: Tooltips on hover for quick definitions. Justification: Presents reference material in a clean, easily scannable format. Method: HTML/CSS with JS for tooltips.
+        - Report Info: Operational Scenarios (A, B, C) -> Goal: Show Change & Relationships -> Viz/Presentation Method: Step-by-step text descriptions coupled with diagram animations -> Interaction: User clicks buttons to trigger simulations. Justification: Visually demonstrates the core logic of arbitration, including parallel operations, conflict resolution (stalling), and handling delays (cache misses), which is the report's main purpose. Method: JS manipulating CSS classes and text content.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #FDFBF8; color: #4A4A4A; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        .component { transition: all 0.3s ease-in-out; }
+        .component:hover { transform: scale(1.03); box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .signal { position: absolute; background-color: #D1D5DB; transition: all 0.5s ease-in-out; z-index: 1; }
+        .signal.active { background-color: #3B82F6; box-shadow: 0 0 12px #3B82F6; z-index: 10;}
+        .signal-label { position: absolute; font-size: 0.7rem; color: #6B7280; z-index: 2; background-color: #FDFBF8; padding: 0 2px; }
+        .stalled { filter: grayscale(80%); opacity: 0.6; }
+        .tooltip { visibility: hidden; opacity: 0; transition: opacity 0.3s; }
+        .has-tooltip:hover .tooltip { visibility: visible; opacity: 1; }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-800">Dual-Core Memory Arbiter</h1>
+            <p class="mt-2 text-lg text-gray-600">An Interactive Exploration</p>
+        </header>
+
+        <main>
+            <section id="introduction" class="bg-white rounded-xl shadow-md p-6 md:p-8 mb-12">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">The Traffic Cop for Your CPU</h2>
+                <p class="text-gray-700 leading-relaxed">
+                    In a dual-core processor, both cores often need to access the same shared memory at the same time. This can cause chaos, like cars crashing at an intersection. The Memory Arbiter acts as an intelligent traffic cop. Its job is to manage the flow of requests to memory, preventing conflicts while maximizing speed. It cleverly allows simultaneous reads (looking at data) but carefully manages writes (changing data) one at a time to ensure everything stays consistent and correct. This interactive guide will show you exactly how it works.
+                </p>
+            </section>
+
+            <section id="interactive-diagram" class="mb-12">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Architectural Diagram</h2>
+                <div id="diagram-container" class="relative bg-white rounded-xl shadow-lg p-6 md:p-10 min-h-[500px] flex items-center justify-center">
+                    
+                    <div id="core0" class="component absolute left-4 md:left-10 top-1/2 -translate-y-1/2 w-32 h-20 bg-blue-100 border-2 border-blue-300 rounded-lg flex items-center justify-center text-center p-2">Core 0</div>
+                    <div id="core1" class="component absolute right-4 md:right-10 top-1/2 -translate-y-1/2 w-32 h-20 bg-green-100 border-2 border-green-300 rounded-lg flex items-center justify-center text-center p-2">Core 1</div>
+                    <div id="arbiter" class="component w-48 h-32 bg-gray-100 border-2 border-gray-300 rounded-lg flex items-center justify-center text-center p-2 z-20">
+                        Arbitration Logic<br>(Round-Robin)
+                    </div>
+                    <div id="cache" class="component absolute bottom-6 md:bottom-12 left-1/2 -translate-x-1/2 w-56 h-20 bg-yellow-100 border-2 border-yellow-300 rounded-lg flex items-center justify-center text-center p-2">Shared Cache</div>
+                    <div id="ram" class="component absolute top-6 md:top-12 left-1/2 -translate-x-1/2 w-56 h-20 bg-red-100 border-2 border-red-300 rounded-lg flex items-center justify-center text-center p-2">Shared RAM</div>
+
+                    <div id="sig-c0-arb-req" class="signal" style="left: 178px; top: 50%; width: 110px; height: 4px; transform: translateY(-12px);"></div>
+                    <div class="signal-label" style="left: 215px; top: 50%; transform: translateY(-28px);">req/rw</div>
+                    <div id="sig-arb-c0-grant" class="signal" style="left: 178px; top: 50%; width: 110px; height: 4px; transform: translateY(8px);"></div>
+                    <div class="signal-label" style="left: 215px; top: 50%; transform: translateY(12px);">grant/rdata</div>
+
+                    <div id="sig-c1-arb-req" class="signal" style="right: 178px; top: 50%; width: 110px; height: 4px; transform: translateY(-12px);"></div>
+                     <div class="signal-label" style="right: 215px; top: 50%; transform: translateY(-28px);">req/rw</div>
+                    <div id="sig-arb-c1-grant" class="signal" style="right: 178px; top: 50%; width: 110px; height: 4px; transform: translateY(8px);"></div>
+                    <div class="signal-label" style="right: 215px; top: 50%; transform: translateY(12px);">grant/rdata</div>
+
+                    <div id="sig-arb-ram" class="signal" style="left: 50%; top: 118px; width: 4px; height: 80px; transform: translateX(-2px);"></div>
+                    <div class="signal-label" style="left: 50%; top: 158px; transform: translateX(8px) rotate(90deg);">write</div>
+                    <div id="sig-arb-cache" class="signal" style="left: 50%; bottom: 118px; width: 4px; height: 80px; transform: translateX(-2px);"></div>
+                    <div class="signal-label" style="left: 50%; bottom: 158px; transform: translateX(8px) rotate(90deg);">read/fill</div>
+                </div>
+            </section>
+
+            <section id="io-ports" class="bg-white rounded-xl shadow-md p-6 md:p-8 mb-12">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">I/O Port Explorer</h2>
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-700 mb-3">Inputs to Arbiter (from Cores)</h3>
+                        <ul class="space-y-2">
+                            <li class="has-tooltip relative"><span class="font-mono bg-gray-200 px-2 py-1 rounded">req_i</span>: Request <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">Core 'i' wants to use memory.</div></li>
+                            <li class="has-tooltip relative"><span class="font-mono bg-gray-200 px-2 py-1 rounded">rw_i</span>: Read/Write <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">0 for a Read, 1 for a Write.</div></li>
+                            <li class="has-tooltip relative"><span class="font-mono bg-gray-200 px-2 py-1 rounded">addr_i</span>: Address <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">The memory location to access.</div></li>
+                            <li class="has-tooltip relative"><span class="font-mono bg-gray-200 px-2 py-1 rounded">wdata_i</span>: Write Data <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">Data to write (if rw_i is 1).</div></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-gray-700 mb-3">Outputs from Arbiter (to Cores)</h3>
+                        <ul class="space-y-2">
+                            <li class="has-tooltip relative"><span class="font-mono bg-blue-200 px-2 py-1 rounded">grant_i</span>: Grant <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">Permission to proceed. If 0, the core must stall and wait.</div></li>
+                            <li class="has-tooltip relative"><span class="font-mono bg-blue-200 px-2 py-1 rounded">rdata_i</span>: Read Data <div class="tooltip absolute -top-10 left-0 bg-gray-800 text-white text-xs rounded py-1 px-2 z-10 w-48">The data returned from a read operation.</div></li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <section id="scenarios">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Scenario Simulator</h2>
+                <div class="bg-white rounded-xl shadow-md p-6 md:p-8">
+                    <div class="flex flex-wrap justify-center gap-4 mb-8">
+                        <button id="scenarioA" class="px-6 py-2 bg-green-500 text-white font-semibold rounded-lg shadow-md hover:bg-green-600 transition">A: Both Cores Read (Hit)</button>
+                        <button id="scenarioB" class="px-6 py-2 bg-yellow-500 text-white font-semibold rounded-lg shadow-md hover:bg-yellow-600 transition">B: Write/Read Conflict</button>
+                        <button id="scenarioC" class="px-6 py-2 bg-red-500 text-white font-semibold rounded-lg shadow-md hover:bg-red-600 transition">C: Read with Cache Miss</button>
+                    </div>
+                    <div id="scenario-explanation" class="bg-gray-50 rounded-lg p-6 min-h-[150px]">
+                        <h3 id="scenario-title" class="text-lg font-bold text-gray-700 mb-2">Select a scenario to begin.</h3>
+                        <div id="scenario-steps" class="text-gray-600 leading-relaxed">
+                            <p>Click one of the buttons above to see an animated step-by-step breakdown of how the arbiter handles different situations.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const scenarioTitle = document.getElementById('scenario-title');
+        const scenarioSteps = document.getElementById('scenario-steps');
+        const signals = {
+            c0_req: document.getElementById('sig-c0-arb-req'),
+            c0_grant: document.getElementById('sig-arb-c0-grant'),
+            c1_req: document.getElementById('sig-c1-arb-req'),
+            c1_grant: document.getElementById('sig-arb-c1-grant'),
+            arb_ram: document.getElementById('sig-arb-ram'),
+            arb_cache: document.getElementById('sig-arb-cache'),
+        };
+        const components = {
+            core0: document.getElementById('core0'),
+            core1: document.getElementById('core1'),
+        };
+
+        let isAnimating = false;
+
+        const scenarios = {
+            A: {
+                title: 'Scenario A: Both Cores Read (Cache Hit)',
+                steps: [
+                    { delay: 0, text: "1. Both Core 0 and Core 1 send a read request to the arbiter simultaneously.", action: () => { activateSignal(signals.c0_req); activateSignal(signals.c1_req); } },
+                    { delay: 1000, text: "2. The arbiter sees two parallel read requests. Since there is no conflict for reads, it grants access to both cores immediately.", action: () => { activateSignal(signals.c0_grant); activateSignal(signals.c1_grant); } },
+                    { delay: 1000, text: "3. The requests are passed directly to the shared cache, which has dual ports to handle two reads at once.", action: () => { activateSignal(signals.arb_cache); } },
+                    { delay: 1000, text: "4. The cache finds the data for both cores (a 'hit') and returns it. The operation completes in a single cycle with no waiting.", action: () => {} },
+                    { delay: 1000, text: "Result: Maximum efficiency. Both cores proceed without stalling.", action: () => {} },
+                ]
+            },
+            B: {
+                title: 'Scenario B: Core 0 Writes, Core 1 Reads (Conflict)',
+                steps: [
+                    { delay: 0, text: "1. Core 0 requests to Write, while Core 1 requests to Read.", action: () => { activateSignal(signals.c0_req); activateSignal(signals.c1_req); } },
+                    { delay: 1000, text: "2. A write request creates a conflict. The arbiter checks its priority (let's say Core 0 is next). It grants access to Core 0.", action: () => { activateSignal(signals.c0_grant); } },
+                    { delay: 1000, text: "3. Crucially, the arbiter denies the grant to Core 1, forcing it to stall. Its request will wait.", action: () => { components.core1.classList.add('stalled'); } },
+                    { delay: 1000, text: "4. Core 0's write request is sent to RAM. Writes go directly to RAM to maintain consistency.", action: () => { activateSignal(signals.arb_ram); } },
+                    { delay: 1000, text: "5. After RAM confirms the write is done, the arbiter updates the cache and flips its priority to Core 1.", action: () => { deactivateSignal(signals.arb_ram); deactivateSignal(signals.c0_req); deactivateSignal(signals.c0_grant); } },
+                    { delay: 1000, text: "6. Now, the arbiter services Core 1's pending read request. It grants access and fetches from the cache.", action: () => { components.core1.classList.remove('stalled'); activateSignal(signals.c1_grant); activateSignal(signals.arb_cache); } },
+                    { delay: 1000, text: "Result: The conflict is resolved by serialization. Core 1 had to wait for Core 0 to finish.", action: () => {} },
+                ]
+            },
+            C: {
+                title: 'Scenario C: Core 1 Reads (Cache Miss)',
+                steps: [
+                    { delay: 0, text: "1. Core 1 sends a read request to the arbiter.", action: () => { activateSignal(signals.c1_req); } },
+                    { delay: 1000, text: "2. The request is sent to the cache, but the data is not found (a 'cache miss').", action: () => { activateSignal(signals.arb_cache); } },
+                    { delay: 1000, text: "3. The arbiter is notified of the miss. It knows this will be a slow operation, so it denies the grant to Core 1, stalling it.", action: () => { components.core1.classList.add('stalled'); } },
+                    { delay: 1000, text: "4. The arbiter now sends a read request for the same address to the main RAM to fetch the data.", action: () => { deactivateSignal(signals.arb_cache); activateSignal(signals.arb_ram); } },
+                    { delay: 1000, text: "5. RAM finds the data and sends it back. This may take several cycles.", action: () => {} },
+                    { delay: 1000, text: "6. The arbiter receives the data and sends it to two places: back to Core 1, and also to the cache to store for future use (a 'cache fill').", action: () => { activateSignal(signals.arb_cache); activateSignal(signals.c1_grant); } },
+                    { delay: 1000, text: "7. With data in hand, Core 1 is un-stalled and can proceed.", action: () => { components.core1.classList.remove('stalled'); } },
+                    { delay: 1000, text: "Result: The cache miss caused a delay, but the system handled it gracefully and improved the cache for next time.", action: () => {} },
+                ]
+            }
+        };
+
+        function resetState() {
+            isAnimating = false;
+            Object.values(signals).forEach(deactivateSignal);
+            Object.values(components).forEach(c => c.classList.remove('stalled'));
+            scenarioTitle.textContent = 'Select a scenario to begin.';
+            scenarioSteps.innerHTML = '<p>Click one of the buttons above to see an animated step-by-step breakdown of how the arbiter handles different situations.</p>';
+        }
+
+        function activateSignal(el) { el.classList.add('active'); }
+        function deactivateSignal(el) { el.classList.remove('active'); }
+        
+        function runScenario(scenarioKey) {
+            if (isAnimating) return;
+            isAnimating = true;
+            resetState();
+            
+            const scenario = scenarios[scenarioKey];
+            scenarioTitle.textContent = scenario.title;
+            scenarioSteps.innerHTML = '';
+
+            let cumulativeDelay = 0;
+            scenario.steps.forEach(step => {
+                cumulativeDelay += step.delay;
+                setTimeout(() => {
+                    if (step.action) step.action();
+                    const p = document.createElement('p');
+                    p.textContent = step.text;
+                    p.classList.add('mb-1');
+                    scenarioSteps.appendChild(p);
+                    scenarioSteps.scrollTop = scenarioSteps.scrollHeight;
+                }, cumulativeDelay);
+            });
+
+            setTimeout(() => {
+                isAnimating = false;
+            }, cumulativeDelay + 1000);
+        }
+
+        document.getElementById('scenarioA').addEventListener('click', () => runScenario('A'));
+        document.getElementById('scenarioB').addEventListener('click', () => runScenario('B'));
+        document.getElementById('scenarioC').addEventListener('click', () => runScenario('C'));
+    </script>
+</body>
+</html>
